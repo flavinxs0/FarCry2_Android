@@ -457,11 +457,9 @@ static void check_game_dir(void) {
 
 /* Launcher arguments: argv[1] is the game folder, argv[2] the optional
  * user-supplied Vulkan driver directory, argv[3] the APK native-library
- * directory for libadrenotools, argv[4] the optional render height, and
- * argv[5] the optional Mali A/B shader-test mode. */
+ * directory for libadrenotools, and argv[4] the optional Mali A/B mode. */
 char g_driver_dir[1024];
 char g_native_lib_dir[1024];
-uint32_t g_render_height;
 
 int main(int argc, char **argv) {
     install_crash_handler();
@@ -475,13 +473,6 @@ int main(int argc, char **argv) {
         char base[1024] = "";
         if (argc > 2) snprintf(g_driver_dir, sizeof g_driver_dir, "%s", argv[2]);
         if (argc > 3) snprintf(g_native_lib_dir, sizeof g_native_lib_dir, "%s", argv[3]);
-        if (argc > 4) {
-            char *end = NULL;
-            unsigned long h = strtoul(argv[4], &end, 10);
-            if (end != argv[4] && *end == '\0' &&
-                (h == 720 || h == 540 || h == 432 || h == 360))
-                g_render_height = (uint32_t)h;
-        }
         if (argc > 1) {
             snprintf(g_game_dir, sizeof g_game_dir, "%s", argv[1]);
             snprintf(base, sizeof base, "%s/port", argv[1]);
@@ -520,25 +511,24 @@ int main(int argc, char **argv) {
                 freopen("/dev/null", "w", stderr);
             }
         }
-        if (argc > 5) {
+        if (argc > 4) {
             unsetenv("DXVK_MALI_SHADER_TEST");
             unsetenv("DXVK_MALI_DISABLE_CLIP_DISTANCE");
-            if (g_log_level >= 2) {
-                int mali_test = atoi(argv[5]);
+            int mali_test = atoi(argv[4]);
+            if (mali_test == 3) {
+                setenv("DXVK_MALI_DISABLE_CLIP_DISTANCE", "1", 1);
+                if (g_log_level >= 2)
+                    LOG("Mali diagnostic: D3D9 user clip planes disabled");
+            } else if (g_log_level >= 2) {
                 if (mali_test == 1) {
                     setenv("DXVK_MALI_SHADER_TEST", "replace-vs", 1);
                     LOG("Mali shader A/B test: replace vertex shader");
                 } else if (mali_test == 2) {
                     setenv("DXVK_MALI_SHADER_TEST", "replace-fs", 1);
                     LOG("Mali shader A/B test: replace fragment shader");
-                } else if (mali_test == 3) {
-                    setenv("DXVK_MALI_DISABLE_CLIP_DISTANCE", "1", 1);
-                    LOG("Mali diagnostic: D3D9 user clip planes disabled");
                 }
             }
         }
-        if (g_render_height)
-            LOG("launcher render height: %u px", g_render_height);
 
         argc = 1;  /* consumed */
     }
