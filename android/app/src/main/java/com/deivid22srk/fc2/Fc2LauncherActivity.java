@@ -62,7 +62,7 @@ import java.util.zip.ZipOutputStream;
  * bin/ and Data_Win32/), check that it is the build this port was recompiled
  * from, set the port options, press Play. The folder is passed to the native
  * side as argv[1]; touch options are written to port/save/touch.cfg, while the
- * render-height choice is passed as argv[4].
+ * Mali compatibility mode is passed as argv[4].
  *
  * The whole screen is built in code on purpose: the APK carries no AndroidX
  * and no layout resources, so the UI is framework views plus a handful of
@@ -96,9 +96,8 @@ public class Fc2LauncherActivity extends Activity {
     private TextView folderText, folderStatus, buildStatus, statusLine;
     private View playButton;
     private LinearLayout driverList;           /* the GPU-driver rows, rebuilt on demand */
-    private LinearLayout resolutionList;       /* render-height choices, rebuilt on demand */
-    private static final int[] RENDER_HEIGHT_OPTIONS = {0, 720, 540, 432, 360};
-    private int renderHeight;
+    private LinearLayout maliShaderTestList;    /* controlled substitutions for one Mali shader pair */
+    private int maliShaderTest;
     private FrameLayout homeScreen, settingsScreen;
     private final Map<String, CompoundButton> toggles = new LinkedHashMap<>();
     private final Map<String, byte[]> diagnosticFiles = new LinkedHashMap<>();
@@ -123,7 +122,8 @@ public class Fc2LauncherActivity extends Activity {
          * install had chosen. */
         if (prefs.contains("loglevel")) logLevel = prefs.getInt("loglevel", 1);
         else logLevel = prefs.getBoolean("logoff", false) ? 0 : prefs.getBoolean("debuglog", false) ? 2 : 1;
-        renderHeight = validRenderHeight(prefs.getInt("render_height", 0));
+        prefs.edit().remove("render_height").apply();
+        maliShaderTest = Math.max(0, Math.min(3, prefs.getInt("mali_shader_test", 0)));
         buildUi();
         refreshFolder();
     }
@@ -559,23 +559,23 @@ public class Fc2LauncherActivity extends Activity {
         drvp.topMargin = dp(12);
         col.addView(drv, drvp);
 
-        LinearLayout resolution = card();
-        sectionTitle(resolution, "RESOLUÇÃO INTERNA");
-        TextView resolutionInfo = tv("A tela continua na resolução nativa; esta opção muda apenas o back buffer. "
-                + "Automático mantém o comportamento atual. A escolha vale ao iniciar o próximo jogo.",
+        LinearLayout maliTest = card();
+        sectionTitle(maliTest, "ISOLAMENTO A/B DA MALI");
+        TextView maliTestInfo = tv("Desativar clip planes pode ser usado também com log Normal. "
+                + "A substituição de shaders é apenas diagnóstico, exige DEBUG e pode deixar a imagem incorreta.",
                 11, MUTED, regular);
-        resolutionInfo.setLineSpacing(dp(2), 1f);
-        resolution.addView(resolutionInfo);
-        resolutionList = new LinearLayout(this);
-        resolutionList.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams resolutionRowsLp = new LinearLayout.LayoutParams(
+        maliTestInfo.setLineSpacing(dp(2), 1f);
+        maliTest.addView(maliTestInfo);
+        maliShaderTestList = new LinearLayout(this);
+        maliShaderTestList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams maliTestRowsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resolutionRowsLp.topMargin = dp(8);
-        resolution.addView(resolutionList, resolutionRowsLp);
-        LinearLayout.LayoutParams resolutionCardLp = new LinearLayout.LayoutParams(
+        maliTestRowsLp.topMargin = dp(8);
+        maliTest.addView(maliShaderTestList, maliTestRowsLp);
+        LinearLayout.LayoutParams maliTestCardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resolutionCardLp.topMargin = dp(12);
-        col.addView(resolution, resolutionCardLp);
+        maliTestCardLp.topMargin = dp(12);
+        col.addView(maliTest, maliTestCardLp);
 
         LinearLayout diag = card();
         sectionTitle(diag, "SALVAR LOGS PARA DIAGNÓSTICO");
@@ -602,53 +602,52 @@ public class Fc2LauncherActivity extends Activity {
         sv.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         refreshDrivers();
-        refreshResolutions();
+        refreshMaliShaderTests();
         return sv;
     }
 
-    private static int validRenderHeight(int height) {
-        for (int option : RENDER_HEIGHT_OPTIONS) if (option == height) return height;
-        return 0;
-    }
-
-    private void refreshResolutions() {
-        if (resolutionList == null) return;
-        resolutionList.removeAllViews();
-        for (int i = 0; i < RENDER_HEIGHT_OPTIONS.length; i++) {
-            if (i > 0) divider(resolutionList);
-            int height = RENDER_HEIGHT_OPTIONS[i];
-            resolutionList.addView(resolutionRow(height));
+    private void refreshMaliShaderTests() {
+        if (maliShaderTestList == null) return;
+        maliShaderTestList.removeAllViews();
+        String[] labels = {"Desativado — shaders originais",
+                "Substituir vertex (manter fragment original)",
+                "Substituir fragment (manter vertex original)",
+                "Desativar clip planes D3D9 (diagnóstico Mali; clipping ignorado)"};
+        for (int mode = 0; mode < labels.length; mode++) {
+            if (mode > 0) divider(maliShaderTestList);
+            boolean selected = maliShaderTest == mode;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(9), 0, dp(9));
+            View marker = new View(this);
+            marker.setBackground(selected ? dot(0xFFF5A03A, 0xFFF5A03A) : dot(0x00000000, 0xFF3E4452));
+            row.addView(marker, new LinearLayout.LayoutParams(dp(14), dp(14)));
+            TextView text = tv(labels[mode], 14, selected ? TEXT : 0xFFC6CBD6, medium);
+            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            textLp.leftMargin = dp(12);
+            row.addView(text, textLp);
+            final int selectedMode = mode;
+            tap(row, () -> setMaliShaderTest(selectedMode));
+            maliShaderTestList.addView(row);
         }
     }
 
-    private View resolutionRow(int height) {
-        boolean selected = renderHeight == height;
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(9), 0, dp(9));
-
-        View marker = new View(this);
-        marker.setBackground(selected ? dot(0xFFF5A03A, 0xFFF5A03A) : dot(0x00000000, 0xFF3E4452));
-        row.addView(marker, new LinearLayout.LayoutParams(dp(14), dp(14)));
-
-        String label = height == 0 ? "Automático (padrão atual)" : height + " px de altura";
-        TextView text = tv(label, 14, selected ? TEXT : 0xFFC6CBD6, medium);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        textLp.leftMargin = dp(12);
-        row.addView(text, textLp);
-        tap(row, () -> setRenderHeight(height));
-        return row;
+    private void setMaliShaderTest(int mode) {
+        maliShaderTest = Math.max(0, Math.min(3, mode));
+        prefs.edit().putInt("mali_shader_test", maliShaderTest).apply();
+        refreshMaliShaderTests();
+        String message = maliShaderTest == 0 ? "Teste A/B da Mali desativado"
+                : maliShaderTest == 1 ? "Próxima execução: vertex de teste"
+                : maliShaderTest == 2 ? "Próxima execução: fragment de teste"
+                : "Próxima execução: clip planes D3D9 desativados";
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    private void setRenderHeight(int height) {
-        renderHeight = validRenderHeight(height);
-        prefs.edit().putInt("render_height", renderHeight).apply();
-        refreshResolutions();
-        Toast.makeText(this, renderHeight == 0 ? "Resolução automática selecionada"
-                : "Back buffer: " + renderHeight + " px de altura (próxima inicialização)",
-                Toast.LENGTH_SHORT).show();
+    private String maliShaderTestName() {
+        return maliShaderTest == 1 ? "replace-vs" : maliShaderTest == 2 ? "replace-fs"
+                : maliShaderTest == 3 ? "disable-d3d9-clip-planes" : "off";
     }
 
     private void setLogLevel(int level) {
@@ -667,9 +666,10 @@ public class Fc2LauncherActivity extends Activity {
     }
 
     private void resetDefaults() {
-        prefs.edit().putBoolean("touch", true).putBoolean("hudctx", false)
+        prefs.edit().remove("render_height").putBoolean("touch", true).putBoolean("hudctx", false)
                 .putBoolean("nintendo", false).putBoolean("vsync", true)
-                .putInt("loglevel", 1).putInt("render_height", 0).apply();
+                .putInt("loglevel", 1)
+                .putInt("mali_shader_test", 0).apply();
         for (Map.Entry<String, CompoundButton> e : toggles.entrySet()) {
             String k = e.getKey();
             boolean def = k.equals("touch") || k.equals("vsync");
@@ -677,8 +677,8 @@ public class Fc2LauncherActivity extends Activity {
         }
         logLevel = 1;
         paintLogChips();
-        renderHeight = 0;
-        refreshResolutions();
+        maliShaderTest = 0;
+        refreshMaliShaderTests();
         Toast.makeText(this, "Padrões restaurados", Toast.LENGTH_SHORT).show();
     }
 
@@ -875,7 +875,8 @@ public class Fc2LauncherActivity extends Activity {
         }
         info.append("\nLog level: ").append(logLevel == 0 ? "off" : logLevel == 1 ? "normal" : "debug")
                 .append("\nVulkan driver selection: ").append(driverChoice())
-                .append("\nInternal render height: ").append(renderHeight == 0 ? "automatic" : renderHeight + " px")
+                .append("\nDisplay: native Android window; no forced render-height override")
+                .append("\nMali shader A/B test: ").append(maliShaderTestName())
                 .append("\nGame folder selected: ").append(game == null ? "no" : "yes")
                 .append("\n\nThe bundle may contain runtime file paths and a native crash trace. Review before sharing.\n");
         diagnosticFiles.put("device_info.txt", info.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -884,6 +885,19 @@ public class Fc2LauncherActivity extends Activity {
             addDiagnosticFile("game_log.txt", new File(port, "log.txt"));
             addDiagnosticFile("last_exit.txt", new File(port, "last_exit.txt"));
             addDiagnosticFile("native_trace.bin", new File(port, "native_trace.bin"));
+            File save = new File(port, "save");
+            File[] saveFiles = save.listFiles();
+            if (saveFiles != null) {
+                for (File file : saveFiles) {
+                    if (file.isFile() && (file.getName().endsWith("_dxvk.log") || file.getName().equals("dxvk.log")))
+                        addDiagnosticFile("dxvk/" + file.getName(), file);
+                }
+            }
+            if (logLevel >= 2) {
+                File shaderDir = new File(save, "fc2_shader_dumps");
+                addDiagnosticFile("dxvk/pipeline_events.txt", new File(shaderDir, "pipeline_events.txt"));
+                addShaderDiagnostics(shaderDir);
+            }
         }
         if (diagnosticFiles.size() == 1) {
             Toast.makeText(this, "Ainda não há log do jogo. Reproduza a falha e tente novamente.", Toast.LENGTH_LONG).show();
@@ -900,16 +914,58 @@ public class Fc2LauncherActivity extends Activity {
         try (InputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int total = 0, n;
-            final int limit = 2 * 1024 * 1024;
+            final int limit = name.endsWith(".spv") ? 2 * 1024 * 1024 : 8 * 1024 * 1024;
+            long fileLength = file.length();
+            boolean truncated = fileLength > limit;
+            long skip = Math.max(0L, fileLength - limit);
+            while (skip > 0) {
+                long skipped = in.skip(skip);
+                if (skipped <= 0) {
+                    if (in.read() == -1) break;
+                    skipped = 1;
+                }
+                skip -= skipped;
+            }
             while ((n = in.read(buffer)) != -1 && total < limit) {
                 int count = Math.min(n, limit - total);
                 out.write(buffer, 0, count);
                 total += count;
             }
             diagnosticFiles.put(name, out.toByteArray());
+            if (truncated) {
+                String notice = "Only the last " + limit + " bytes included: " + name + "\n";
+                diagnosticFiles.put(name + ".truncated.txt",
+                        notice.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
         } catch (IOException e) {
             diagnosticFiles.put(name + ".error.txt", ("Could not read " + name + ": " + e)
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    /* Include the SPIR-V modules submitted to Vulkan, capped at 32 MiB total. */
+    private void addShaderDiagnostics(File directory) {
+        File[] files = directory.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
+        long total = 0;
+        final long totalLimit = 32L * 1024L * 1024L;
+        for (File file : files) {
+            if (!file.isFile() || !file.getName().endsWith(".spv")) continue;
+            if (total >= totalLimit) {
+                String notice = "SPIR-V capture truncated at 32 MiB; reproduce with fewer pipeline variants.\n";
+                diagnosticFiles.put("dxvk/shader_capture_notice.txt",
+                        notice.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                break;
+            }
+            if (file.length() > 2L * 1024L * 1024L) {
+                String notice = "Skipped oversized SPIR-V file: " + file.getName() + "\n";
+                diagnosticFiles.put("dxvk/shader_capture_notice.txt",
+                        notice.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                continue;
+            }
+            addDiagnosticFile("dxvk/shaders/" + file.getName(), file);
+            total += Math.min(file.length(), 2L * 1024L * 1024L);
         }
     }
 
@@ -1408,7 +1464,7 @@ public class Fc2LauncherActivity extends Activity {
         Intent i = new Intent(this, Fc2Activity.class);
         i.putExtra("game", folder);
         i.putExtra("driver", driverPath());
-        i.putExtra("renderHeight", renderHeight);
+        i.putExtra("maliShaderTest", maliShaderTest);
         startActivity(i);
         finish();
     }
