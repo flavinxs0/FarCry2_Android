@@ -105,6 +105,8 @@ namespace dxvk {
     std::atomic<uint32_t>     m_numGraphicsPipelines = { 0 };
     
     dxvk::mutex m_mutex;
+    dxvk::mutex m_pipelineCacheMutex;
+    bool m_serializePipelineCache = false;
     
     std::unordered_map<
       DxvkComputePipelineShaders,

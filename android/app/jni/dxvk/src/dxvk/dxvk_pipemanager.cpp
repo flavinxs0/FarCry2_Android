@@ -9,6 +9,13 @@ namespace dxvk {
           DxvkRenderPassPool* passManager)
   : m_device    (device),
     m_cache     (new DxvkPipelineCache(device->vkd())) {
+#if defined(__ANDROID__)
+    const uint32_t vendorId = device->adapter()->deviceProperties().vendorID;
+    m_serializePipelineCache = vendorId == 0x13b5 || vendorId == 0x1010;
+    if (m_serializePipelineCache)
+      Logger::warn("DXVK: serializing pipeline creation for Android Mali/PowerVR driver compatibility");
+#endif
+
     std::string useStateCache = env::getEnvVar("DXVK_STATE_CACHE");
     
     if (useStateCache != "0" && device->config().enableStateCache)
