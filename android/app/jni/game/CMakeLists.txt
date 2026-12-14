@@ -16,7 +16,7 @@ target_compile_definitions(lbgen PRIVATE GAME_FC2)
 target_compile_options(lbgen PRIVATE -std=gnu11 -O1 -mtune=cortex-a73 -g0 -fno-strict-aliasing -fwrapv -fsigned-char -w -fPIC)
 add_library(main SHARED ${RT_SRC} ${RT_CXX} $<TARGET_OBJECTS:lbgen>)
 target_include_directories(main PRIVATE ${PORT}/runtime ${PORT}/gen ../sdlinc
-    ../dxvk/include/native/directx ../dxvk/include/native/windows ../dxvk/include/native)
+    ../dxvk/include ../dxvk/include/native/directx ../dxvk/include/native/windows ../dxvk/include/native)
 target_compile_definitions(main PRIVATE DXVK_NATIVE GAME_FC2)
 target_compile_options(main PRIVATE -O2 -fno-strict-aliasing -fwrapv -fsigned-char -Wno-everything
     $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)

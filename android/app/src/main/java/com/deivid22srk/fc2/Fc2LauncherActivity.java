@@ -584,6 +584,23 @@ public class Fc2LauncherActivity extends Activity {
         diagLp.topMargin = dp(12);
         col.addView(diag, diagLp);
 
+        LinearLayout vkProbe = card();
+        sectionTitle(vkProbe, "TESTE VULKAN DIRETO");
+        TextView vkProbeText = tv("Cria dispositivo e swapchain Vulkan e apresenta um frame de teste, sem iniciar o jogo. "
+                + "Depois, volte e salve o diagnóstico para conferir GPU e resultados.", 11, MUTED, regular);
+        vkProbeText.setLineSpacing(dp(2), 1f);
+        vkProbe.addView(vkProbeText);
+        TextView vkProbeButton = button("EXECUTAR PROVA VULKAN DIRETA", false);
+        LinearLayout.LayoutParams vkProbeButtonLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        vkProbeButtonLp.topMargin = dp(12);
+        vkProbe.addView(vkProbeButton, vkProbeButtonLp);
+        tap(vkProbeButton, this::testNativeVulkan);
+        LinearLayout.LayoutParams vkProbeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        vkProbeLp.topMargin = dp(12);
+        col.addView(vkProbe, vkProbeLp);
+
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setFillViewport(true);
@@ -1454,6 +1471,23 @@ public class Fc2LauncherActivity extends Activity {
         deleteRecursive(new File(driversDir(), name));
         if (driverChoice().equals(name)) prefs.edit().putString("driver", "system").apply();
         refreshDrivers();
+    }
+
+    private void testNativeVulkan() {
+        if (!hasStorage()) {
+            Toast.makeText(this, "Conceda acesso aos arquivos para salvar o log do teste.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String folder = prefs.getString("folder", null);
+        if (folder == null || !new File(folder).isDirectory()) {
+            Toast.makeText(this, "Selecione primeiro a pasta do Far Cry 2.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent i = new Intent(this, Fc2Activity.class);
+        i.putExtra("game", folder);
+        i.putExtra("driver", driverPath());
+        i.putExtra("native_vulkan_probe", true);
+        startActivity(i);
     }
 
     private void play() {

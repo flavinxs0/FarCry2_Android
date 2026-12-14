@@ -26,6 +26,10 @@ public class Fc2Activity extends SDLActivity {
         String game = getIntent().getStringExtra("game");
         if (game == null) return new String[0];
         String driver = getIntent().getStringExtra("driver");
+        if (getIntent().getBooleanExtra("native_vulkan_probe", false)) {
+            return new String[] { game, driver == null ? "" : driver,
+                    getApplicationInfo().nativeLibraryDir, "--native-vulkan-probe" };
+        }
         return new String[] {
                 game,
                 driver == null ? "" : driver,

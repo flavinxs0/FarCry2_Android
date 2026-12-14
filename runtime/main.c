@@ -462,6 +462,7 @@ char g_driver_dir[1024];
 char g_native_lib_dir[1024];
 
 int main(int argc, char **argv) {
+    int native_vk_probe = argc > 4 && !strcmp(argv[4], "--native-vulkan-probe");
     install_crash_handler();
     const char *env = getenv("LB_LOG");
     if (env) g_log_level = atoi(env);
@@ -504,6 +505,7 @@ int main(int argc, char **argv) {
                 }
                 g_log_level = lvl;
             }
+            if (native_vk_probe) g_log_level = 2; /* retain probe output even when normal game logging is off */
             if (g_log_level > 0 && freopen(logp, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
             else if (g_log_level == 0) {
                 /* logs fully off: send stderr to nowhere (a fresh log.txt is still removed) */
@@ -525,12 +527,12 @@ int main(int argc, char **argv) {
     /* dxvk writes its pipeline state cache to the working directory; keep the game folder clean */
     if (!getenv("DXVK_STATE_CACHE_PATH")) setenv("DXVK_STATE_CACHE_PATH", g_save_dir, 1);
     /* 0.2.6: no compile status HUD (as in 0.1.5); DXVK_HUD=portstatus enables it. */
-    check_game_dir();
+    if (!native_vk_probe) check_game_dir();
 #if defined(GAME_USM) || defined(GAME_FC2)
     {   /* CI "app-only" builds carry ci/gen_stub instead of recompiled code:
          * say so plainly instead of dying on the first guest call. */
         extern unsigned rt_module_count(unsigned);
-        if (rt_module_count(0) == 0)
+        if (!native_vk_probe && rt_module_count(0) == 0)
             rt_fatal("this APK was built without the recompiled game code (app-only build). "
                      "Build gen/ from your own copy with tools/regen_gen.sh, then build the full "
                      "APK in a private fork of the repository (or locally) - see README, "
@@ -542,6 +544,10 @@ int main(int argc, char **argv) {
 #endif
     extern void platform_init(void);
     platform_init();
+    if (native_vk_probe) {
+        extern int platform_run_native_vulkan_probe(void);
+        return platform_run_native_vulkan_probe();
+    }
 #ifdef GAME_SKYRIM
     {
         extern void skyrim_seed_prefs(int, int);
