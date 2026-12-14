@@ -393,14 +393,39 @@ extern "C" int platform_run_native_vulkan_probe(void) {
     if (!ok("vkDeviceWaitIdle", result)) return 1;
     fprintf(stderr, "[vk-direct-probe] PASS: presented direct Vulkan clear frame %ux%u format=%d\n",
             extent.width, extent.height, (int)chosen.format);
-    SDL_PumpEvents();
-    SDL_Delay(4000);
+    fprintf(stderr, "[vk-direct-probe] frame remains visible; press Android Back or close the window to exit\n");
+    bool running = true;
+    Uint32 nextHeartbeat = SDL_GetTicks() + 10000;
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT || event.type == SDL_APP_TERMINATING ||
+                (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE) ||
+                (event.type == SDL_KEYDOWN &&
+                 (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_AC_BACK))) {
+                fprintf(stderr, "[vk-direct-probe] exit event=%u; beginning teardown\n", event.type);
+                running = false;
+                break;
+            }
+        }
+        if (running && SDL_TICKS_PASSED(SDL_GetTicks(), nextHeartbeat)) {
+            fprintf(stderr, "[vk-direct-probe] still active; frame presented successfully\n");
+            nextHeartbeat = SDL_GetTicks() + 10000;
+        }
+        if (running) SDL_Delay(50);
+    }
+    fprintf(stderr, "[vk-direct-probe] waiting for Vulkan device idle\n");
+    result = vkDeviceWaitIdle(device);
+    if (!ok("vkDeviceWaitIdle(teardown)", result)) return 1;
+    fprintf(stderr, "[vk-direct-probe] destroying semaphores and command pool\n");
     vkDestroySemaphore(device, rendered, nullptr);
     vkDestroySemaphore(device, acquired, nullptr);
     vkDestroyCommandPool(device, commandPool, nullptr);
+    fprintf(stderr, "[vk-direct-probe] destroying swapchain/device/surface/instance\n");
     vkDestroySwapchainKHR(device, swapchain, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroySurfaceKHR(instance, surface, nullptr);
     vkDestroyInstance(instance, nullptr);
+    fprintf(stderr, "[vk-direct-probe] Vulkan objects destroyed; returning to SDL\n");
     return 0;
 }

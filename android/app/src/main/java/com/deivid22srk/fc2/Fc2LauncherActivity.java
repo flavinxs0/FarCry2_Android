@@ -84,7 +84,8 @@ public class Fc2LauncherActivity extends Activity {
 
     private SharedPreferences prefs;
     private TextView folderText, folderStatus, buildStatus, statusLine;
-    private View playButton;
+    private TextView playButton, dxvkModeButton, nativeModeButton, rendererNote;
+    private boolean nativeProbeMode;
     private LinearLayout driverList;           /* the GPU-driver rows, rebuilt on demand */
     private TextView driverStatus, panvkButton, importDriverButton;
     private ProgressBar driverProgress;
@@ -105,6 +106,7 @@ public class Fc2LauncherActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        nativeProbeMode = prefs.getBoolean("nativeProbeMode", false);
         Fc2Activity.saveLastExit(this, prefs.getString("folder", null));
         black = Typeface.create("sans-serif-black", Typeface.NORMAL);
         medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -347,6 +349,30 @@ public class Fc2LauncherActivity extends Activity {
         subLp.topMargin = dp(4);
         hero.addView(sub, subLp);
 
+        LinearLayout modes = new LinearLayout(this);
+        modes.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams modesLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        modesLp.topMargin = dp(14);
+        hero.addView(modes, modesLp);
+
+        dxvkModeButton = button("DXVK · JOGAR", false);
+        tap(dxvkModeButton, () -> setRendererMode(false));
+        LinearLayout.LayoutParams dxvkModeLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        dxvkModeLp.rightMargin = dp(6);
+        modes.addView(dxvkModeButton, dxvkModeLp);
+
+        nativeModeButton = button("VULKAN DIRETO · TESTE", false);
+        tap(nativeModeButton, () -> setRendererMode(true));
+        modes.addView(nativeModeButton, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        rendererNote = tv("", 10, MUTED, regular);
+        rendererNote.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams rendererNoteLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        rendererNoteLp.topMargin = dp(7);
+        hero.addView(rendererNote, rendererNoteLp);
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -354,7 +380,7 @@ public class Fc2LauncherActivity extends Activity {
         actionsLp.topMargin = dp(16);
         hero.addView(actions, actionsLp);
 
-        playButton = button("JOGAR", true);
+        playButton = button("JOGAR COM DXVK", true);
         tap(playButton, this::play);
         LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(0, dp(48), 1f);
         playLp.rightMargin = dp(8);
@@ -363,6 +389,8 @@ public class Fc2LauncherActivity extends Activity {
         TextView cfg = button("CONFIGURAÇÕES", false);
         tap(cfg, () -> showScreen(true));
         actions.addView(cfg, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        updateRendererModeUi();
 
         statusLine = tv("", 11, MUTED, regular);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1473,6 +1501,26 @@ public class Fc2LauncherActivity extends Activity {
         refreshDrivers();
     }
 
+    private void setRendererMode(boolean directVulkanProbe) {
+        nativeProbeMode = directVulkanProbe;
+        prefs.edit().putBoolean("nativeProbeMode", nativeProbeMode).apply();
+        updateRendererModeUi();
+    }
+
+    private void updateRendererModeUi() {
+        if (dxvkModeButton == null || nativeModeButton == null || playButton == null || rendererNote == null) return;
+        dxvkModeButton.setBackground(press(nativeProbeMode ? shape(0x1AFFFFFF, 10, CARD_LINE, 1f)
+                : gradient(RED, RED_DK, 10)));
+        nativeModeButton.setBackground(press(nativeProbeMode ? gradient(RED, RED_DK, 10)
+                : shape(0x1AFFFFFF, 10, CARD_LINE, 1f)));
+        dxvkModeButton.setTextColor(nativeProbeMode ? MUTED : 0xFF17130E);
+        nativeModeButton.setTextColor(nativeProbeMode ? 0xFF17130E : MUTED);
+        playButton.setText(nativeProbeMode ? "TESTAR VULKAN DIRETO" : "JOGAR COM DXVK");
+        rendererNote.setText(nativeProbeMode
+                ? "Diagnóstico apenas: testa Vulkan e não inicia Far Cry 2. O jogo ainda usa DXVK."
+                : "DXVK é o caminho jogável atual; Vulkan direto está disponível somente como teste técnico.");
+    }
+
     private void testNativeVulkan() {
         if (!hasStorage()) {
             Toast.makeText(this, "Conceda acesso aos arquivos para salvar o log do teste.", Toast.LENGTH_LONG).show();
@@ -1483,14 +1531,32 @@ public class Fc2LauncherActivity extends Activity {
             Toast.makeText(this, "Selecione primeiro a pasta do Far Cry 2.", Toast.LENGTH_LONG).show();
             return;
         }
+        String attemptTime = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+                .format(new java.util.Date());
+        File port = new File(folder, "port");
+        port.mkdirs();
+        String selectedDriver = driverChoice();
+        String selectedDriverPath = driverPath();
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(new File(port, "launch_context.txt")))) {
+            w.write("Far Cry 2 Android launch attempt\n"
+                    + "Started: " + attemptTime + "\n"
+                    + "Mode: direct Vulkan probe only; game not started\n"
+                    + "Driver choice: " + selectedDriver + "\n"
+                    + "Driver path: " + (selectedDriverPath.isEmpty() ? "system Vulkan" : selectedDriverPath) + "\n"
+                    + "Log level: " + logLevel + "\n");
+            prefs.edit().putString("last_play_started", attemptTime).apply();
+        } catch (Exception ex) {
+            Toast.makeText(this, "Aviso: não foi possível gravar o contexto do teste", Toast.LENGTH_SHORT).show();
+        }
         Intent i = new Intent(this, Fc2Activity.class);
         i.putExtra("game", folder);
-        i.putExtra("driver", driverPath());
+        i.putExtra("driver", selectedDriverPath);
         i.putExtra("native_vulkan_probe", true);
         startActivity(i);
     }
 
     private void play() {
+        if (nativeProbeMode) { testNativeVulkan(); return; }
         if (!hasStorage()) { pendingPlay = true; requestStorage(); return; }
         if (!checkFolder(prefs.getString("folder", null)).isEmpty()) { showScreen(false); refreshFolder(); return; }
         String folder = prefs.getString("folder", null);
@@ -1535,6 +1601,7 @@ public class Fc2LauncherActivity extends Activity {
                 .format(new java.util.Date());
         String launchContext = "Far Cry 2 Android launch attempt\n"
                 + "Started: " + attemptTime + "\n"
+                + "Mode: DXVK gameplay\n"
                 + "Driver choice: " + selectedDriver + "\n"
                 + "Driver path: " + (selectedDriverPath.isEmpty() ? "system Vulkan" : selectedDriverPath) + "\n"
                 + "Log level: " + logLevel + "\n"

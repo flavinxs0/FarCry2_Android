@@ -53,6 +53,7 @@ public class Fc2Activity extends SDLActivity {
             if (exits == null || exits.isEmpty()) return;
             if (!dir.exists() && !dir.mkdirs()) return;
             File traceFile = new File(dir, "native_trace.bin");
+            if (traceFile.exists()) traceFile.delete();
             boolean wroteTrace = false;
             try (FileWriter w = new FileWriter(new File(dir, "last_exit.txt"))) {
                 for (ApplicationExitInfo e : exits) {
@@ -60,7 +61,9 @@ public class Fc2Activity extends SDLActivity {
                             + " status " + e.getStatus() + " importance " + e.getImportance()
                             + " pss " + e.getPss() / 1024 + "MB rss " + e.getRss() / 1024 + "MB"
                             + " desc " + e.getDescription() + "\n");
-                    InputStream trace = wroteTrace ? null : e.getTraceInputStream();
+                    boolean crashExit = e.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE
+                            || e.getReason() == ApplicationExitInfo.REASON_CRASH;
+                    InputStream trace = wroteTrace || !crashExit ? null : e.getTraceInputStream();
                     if (trace != null) {
                         try (InputStream in = trace; FileOutputStream out = new FileOutputStream(traceFile)) {
                             byte[] buf = new byte[8192];
@@ -71,6 +74,8 @@ public class Fc2Activity extends SDLActivity {
                                 total += take;
                             }
                             wroteTrace = total > 0;
+                            if (wroteTrace) w.write("native_trace.bin source: crash exit above at "
+                                    + new Date(e.getTimestamp()) + " (" + reasonName(e.getReason()) + ")\n");
                         } catch (Exception ignored) {
                             // Exit metadata is still useful if Android withholds the tombstone.
                         }
