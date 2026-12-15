@@ -607,6 +607,12 @@ public class Fc2LauncherActivity extends Activity {
         saveLp.topMargin = dp(12);
         diag.addView(saveLogs, saveLp);
         tap(saveLogs, this::saveDiagnostics);
+        TextView clearLogs = button("APAGAR LOGS ANTERIORES", false);
+        LinearLayout.LayoutParams clearLogsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        clearLogsLp.topMargin = dp(8);
+        diag.addView(clearLogs, clearLogsLp);
+        tap(clearLogs, this::confirmClearPreviousLogs);
         LinearLayout.LayoutParams diagLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         diagLp.topMargin = dp(12);
@@ -821,6 +827,44 @@ public class Fc2LauncherActivity extends Activity {
         save.setType("application/zip");
         save.putExtra(Intent.EXTRA_TITLE, "FarCry2-diagnostico.zip");
         startActivityForResult(save, REQ_SAVE_LOGS);
+    }
+
+    private void confirmClearPreviousLogs() {
+        String game = prefs.getString("folder", null);
+        if (game == null || !new File(game).isDirectory()) {
+            Toast.makeText(this, "Selecione a pasta do jogo antes de limpar os logs.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Apagar logs anteriores?")
+                .setMessage("Serão apagados os diagnósticos em port/ (log, saídas, trace e contexto). "
+                        + "Os arquivos do jogo e os saves não serão alterados.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Apagar", (dialog, which) -> clearPreviousLogs(game))
+                .show();
+    }
+
+    private void clearPreviousLogs(String game) {
+        prefs.edit().putLong("diagnostics_cleared_at", System.currentTimeMillis())
+                .remove("last_play_started").apply();
+        diagnosticFiles.clear();
+        File port = new File(game, "port");
+        String[] names = {"log.txt", "last_exit.txt", "native_trace.bin", "launch_context.txt"};
+        int removed = 0, failed = 0;
+        for (String name : names) {
+            File file = new File(port, name);
+            if (file.exists()) {
+                if (file.delete()) removed++;
+                else failed++;
+            }
+        }
+        if (failed == 0) {
+            Toast.makeText(this, "Logs anteriores apagados. Saves e arquivos do jogo foram preservados.",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Apagados " + removed + " arquivos; " + failed
+                    + " não puderam ser removidos.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void addDiagnosticFile(String name, File file) {

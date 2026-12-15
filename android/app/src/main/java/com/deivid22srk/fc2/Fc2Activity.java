@@ -48,15 +48,23 @@ public class Fc2Activity extends SDLActivity {
         if (Build.VERSION.SDK_INT < 30 || game == null) return;
         File dir = new File(game, "port");
         try {
-            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(null, 0, 3);
-            if (exits == null || exits.isEmpty()) return;
             if (!dir.exists() && !dir.mkdirs()) return;
             File traceFile = new File(dir, "native_trace.bin");
             if (traceFile.exists()) traceFile.delete();
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(null, 0, 3);
+            if (exits == null || exits.isEmpty()) {
+                new File(dir, "last_exit.txt").delete();
+                return;
+            }
+            long clearedAt = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+                    .getLong("diagnostics_cleared_at", 0L);
             boolean wroteTrace = false;
+            boolean recordedExit = false;
             try (FileWriter w = new FileWriter(new File(dir, "last_exit.txt"))) {
                 for (ApplicationExitInfo e : exits) {
+                    if (e.getTimestamp() < clearedAt) continue;
+                    recordedExit = true;
                     w.write(new Date(e.getTimestamp()) + ": reason " + reasonName(e.getReason())
                             + " status " + e.getStatus() + " importance " + e.getImportance()
                             + " pss " + e.getPss() / 1024 + "MB rss " + e.getRss() / 1024 + "MB"
@@ -81,6 +89,7 @@ public class Fc2Activity extends SDLActivity {
                         }
                     }
                 }
+                if (!recordedExit) w.write("No app exit records since previous diagnostics were cleared.\n");
                 ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                 am.getMemoryInfo(mi);
                 w.write("device RAM " + mi.totalMem / (1 << 20) + "MB, available now " + mi.availMem / (1 << 20)
