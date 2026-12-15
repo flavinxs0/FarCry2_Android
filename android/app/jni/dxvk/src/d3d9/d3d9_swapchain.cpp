@@ -1,6 +1,7 @@
 #include "d3d9_swapchain.h"
 #include "d3d9_surface.h"
 #include "d3d9_monitor.h"
+#include "d3d9_trace.h"
 
 #include "d3d9_hud.h"
 
@@ -254,6 +255,8 @@ namespace dxvk {
     const RGNDATA* pDirtyRegion,
           DWORD    dwFlags) {
     D3D9DeviceLock lock = m_parent->LockDevice();
+    d3d9TraceCount(D3D9TraceOp::Present);
+    d3d9TraceFrame();
 
     uint32_t presentInterval = m_presentParams.PresentationInterval;
 

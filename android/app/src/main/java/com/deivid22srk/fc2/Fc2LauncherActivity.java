@@ -534,6 +534,9 @@ public class Fc2LauncherActivity extends Activity {
         segp.topMargin = dp(12);
         right.addView(seg, segp);
         paintLogChips();
+        divider(right);
+        toggle(right, "d3d9Trace", "Rastrear chamadas D3D9",
+                "Trace agregado e metadados de shaders para uma execução DXVK. Desligado por padrão.", false);
 
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rlp.leftMargin = dp(12);
@@ -664,7 +667,8 @@ public class Fc2LauncherActivity extends Activity {
     private void resetDefaults() {
         prefs.edit().putBoolean("touch", true).putBoolean("hudctx", true)
                 .putBoolean("nintendo", false).putBoolean("vsync", true)
-                .putBoolean("skipOpening", false).putInt("loglevel", 1).apply();
+                .putBoolean("skipOpening", false).putBoolean("d3d9Trace", false)
+                .putInt("loglevel", 1).apply();
         for (Map.Entry<String, CompoundButton> e : toggles.entrySet()) {
             String k = e.getKey();
             boolean def = k.equals("touch") || k.equals("vsync") || k.equals("hudctx");
@@ -808,6 +812,7 @@ public class Fc2LauncherActivity extends Activity {
         }
         info.append("\nLog level: ").append(logLevel == 0 ? "off" : logLevel == 1 ? "normal" : "debug")
                 .append("\nVulkan driver selection: ").append(driverChoice())
+                .append("\nD3D9 trace toggle: ").append(prefs.getBoolean("d3d9Trace", false) ? "on" : "off")
                 .append("\nLast launch attempt: ").append(prefs.getString("last_play_started", "not recorded"))
                 .append("\nGame folder selected: ").append(game == null ? "no" : "yes")
                 .append("\n\nThe bundle may contain runtime file paths and a native crash trace. Review before sharing.\n");
@@ -817,6 +822,7 @@ public class Fc2LauncherActivity extends Activity {
             addDiagnosticFile("game_log.txt", new File(port, "log.txt"));
             addDiagnosticFile("last_exit.txt", new File(port, "last_exit.txt"));
             addDiagnosticFile("native_trace.bin", new File(port, "native_trace.bin"));
+            addDiagnosticFile("d3d9_trace.csv", new File(port, "d3d9_trace.csv"));
             addDiagnosticFile("launch_context.txt", new File(port, "launch_context.txt"));
         }
         if (diagnosticFiles.size() == 1) {
@@ -849,7 +855,7 @@ public class Fc2LauncherActivity extends Activity {
                 .remove("last_play_started").apply();
         diagnosticFiles.clear();
         File port = new File(game, "port");
-        String[] names = {"log.txt", "last_exit.txt", "native_trace.bin", "launch_context.txt"};
+        String[] names = {"log.txt", "last_exit.txt", "native_trace.bin", "d3d9_trace.csv", "launch_context.txt"};
         int removed = 0, failed = 0;
         for (String name : names) {
             File file = new File(port, name);
@@ -1585,6 +1591,7 @@ public class Fc2LauncherActivity extends Activity {
             w.write("Far Cry 2 Android launch attempt\n"
                     + "Started: " + attemptTime + "\n"
                     + "Mode: direct Vulkan probe only; game not started\n"
+                    + "D3D9 trace: not applicable (direct Vulkan test)\n"
                     + "Driver choice: " + selectedDriver + "\n"
                     + "Driver path: " + (selectedDriverPath.isEmpty() ? "system Vulkan" : selectedDriverPath) + "\n"
                     + "Log level: " + logLevel + "\n");
@@ -1623,14 +1630,15 @@ public class Fc2LauncherActivity extends Activity {
             }
         }
         try (Writer w = new OutputStreamWriter(new FileOutputStream(cfg))) {
-            /* touch nintendo skip-cutscenes log-level contextual-hud skip-opening
-             * (log: 0 off, 1 normal, 2 debug) */
+            /* touch nintendo skip-cutscenes log-level contextual-hud skip-opening d3d9-trace
+             * (log: 0 off, 1 normal, 2 debug; trace: 0 off, 1 on) */
             w.write((on("touch") ? "1" : "0") + " "
                     + (on("nintendo") ? "1" : "0") + " "
                     + skip + " "
                     + logLevel + " "
                     + (on("hudctx") ? "1" : "0") + " "
-                    + (on("skipOpening") ? "1" : "0") + "\n");
+                    + (on("skipOpening") ? "1" : "0") + " "
+                    + (on("d3d9Trace") ? "1" : "0") + "\n");
             try (Writer v = new OutputStreamWriter(new FileOutputStream(new File(save, "vsync.cfg")))) {
                 v.write(on("vsync") ? "1\n" : "0\n");
             }
@@ -1649,6 +1657,7 @@ public class Fc2LauncherActivity extends Activity {
                 + "Driver choice: " + selectedDriver + "\n"
                 + "Driver path: " + (selectedDriverPath.isEmpty() ? "system Vulkan" : selectedDriverPath) + "\n"
                 + "Log level: " + logLevel + "\n"
+                + "D3D9 trace: " + (on("d3d9Trace") ? "enabled" : "disabled") + "\n"
                 + "Touch controls: " + on("touch") + "\n"
                 + "Context HUD: " + on("hudctx") + "\n"
                 + "VSync: " + on("vsync") + "\n"

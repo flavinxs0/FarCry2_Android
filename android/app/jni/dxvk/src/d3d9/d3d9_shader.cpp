@@ -1,7 +1,10 @@
 #include "d3d9_shader.h"
 
 #include "d3d9_device.h"
+#include "d3d9_trace.h"
 #include "d3d9_util.h"
+
+#include <cstring>
 
 namespace dxvk {
 
@@ -171,6 +174,10 @@ namespace dxvk {
     
     // This shader has not been compiled yet, so we have to create a
     // new module. This takes a while, so we won't lock the structure.
+    uint32_t version = 0;
+    std::memcpy(&version, pShaderBytecode, sizeof(version));
+    d3d9TraceShader(ShaderStage == VK_SHADER_STAGE_VERTEX_BIT ? "vertex" : "pixel",
+      version, pShaderBytecode, info.bytecodeByteLength);
     *pShaderModule = D3D9CommonShader(
       pDevice, ShaderStage, lookupKey,
       pDxbcModuleInfo, pShaderBytecode,

@@ -26,6 +26,10 @@ char g_game_dir[1024] = ".";
 char g_save_dir[1024] = "./save";
 uint32_t g_image_size;
 uint32_t g_entry;
+#if defined(__ANDROID__) && defined(GAME_FC2)
+extern void dxvk_d3d9_trace_configure(const char *, int);
+extern void dxvk_d3d9_trace_finish(void);
+#endif
 
 void rt_fatal(const char *fmt, ...) {
     va_list ap;
@@ -463,6 +467,7 @@ char g_native_lib_dir[1024];
 
 int main(int argc, char **argv) {
     int native_vk_probe = argc > 4 && !strcmp(argv[4], "--native-vulkan-probe");
+    int d3d9_trace_enabled = 0;
     install_crash_handler();
     const char *env = getenv("LB_LOG");
     if (env) g_log_level = atoi(env);
@@ -492,19 +497,19 @@ int main(int argc, char **argv) {
             mkdir(base, 0777);
             mkdir(g_save_dir, 0777);
             snprintf(logp, sizeof logp, "%s/log.txt", base);
-            if (!env) {
-                /* log level from save/touch.cfg (4th field); default 1 */
-                char cfgp[1100];
-                snprintf(cfgp, sizeof cfgp, "%s/touch.cfg", g_save_dir);
-                int lvl = 1;
-                FILE *cf = fopen(cfgp, "r");
-                if (cf) {
-                    int t, nn, k, l;
-                    if (fscanf(cf, "%d %d %d %d", &t, &nn, &k, &l) == 4) lvl = l;
-                    fclose(cf);
-                }
-                g_log_level = lvl;
+            /* log level remains field 4; field 7 is the optional, default-off D3D9 trace. */
+            char cfgp[1100];
+            snprintf(cfgp, sizeof cfgp, "%s/touch.cfg", g_save_dir);
+            int lvl = 1, t = 0, nn = 0, k = 0, l = 1, hud = 0, opening = 0, trace = 0;
+            FILE *cf = fopen(cfgp, "r");
+            if (cf) {
+                int fields = fscanf(cf, "%d %d %d %d %d %d %d",
+                    &t, &nn, &k, &l, &hud, &opening, &trace);
+                if (fields >= 4) lvl = l;
+                if (fields >= 7) d3d9_trace_enabled = trace != 0;
+                fclose(cf);
             }
+            if (!env) g_log_level = lvl;
             if (native_vk_probe) g_log_level = 2; /* retain probe output even when normal game logging is off */
             if (g_log_level > 0 && freopen(logp, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
             else if (g_log_level == 0) {
@@ -512,6 +517,11 @@ int main(int argc, char **argv) {
                 unlink(logp);
                 freopen("/dev/null", "w", stderr);
             }
+#if defined(GAME_FC2)
+            char tracep[1100];
+            snprintf(tracep, sizeof tracep, "%s/d3d9_trace.csv", base);
+            dxvk_d3d9_trace_configure(tracep, d3d9_trace_enabled && !native_vk_probe);
+#endif
         }
         argc = 1;  /* consumed */
     }
@@ -596,5 +606,8 @@ int main(int argc, char **argv) {
     M32(c->r[4]) = 0;
     rt_call(c, g_entry);
     LOG("entry returned eax=%u", c->r[0]);
+#if defined(__ANDROID__) && defined(GAME_FC2)
+    dxvk_d3d9_trace_finish();
+#endif
     return (int)c->r[0];
 }

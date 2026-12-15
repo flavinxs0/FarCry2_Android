@@ -14,6 +14,7 @@
 #include "d3d9_spec_constants.h"
 #include "d3d9_names.h"
 #include "d3d9_format_helpers.h"
+#include "d3d9_trace.h"
 
 #include "../dxvk/dxvk_adapter.h"
 #include "../dxvk/dxvk_instance.h"
@@ -291,6 +292,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::Reset);
 
     HRESULT hr = ResetSwapChain(pPresentationParameters, nullptr);
     if (FAILED(hr))
@@ -376,6 +378,8 @@ namespace dxvk {
           D3DPOOL             Pool,
           IDirect3DTexture9** ppTexture,
           HANDLE*             pSharedHandle) {
+    d3d9TraceCount(D3D9TraceOp::CreateTexture);
+    d3d9TraceEvent("CreateTexture", Width, Height, Levels, static_cast<uint32_t>(Format));
     InitReturnPtr(ppTexture);
 
     if (unlikely(ppTexture == nullptr))
@@ -429,6 +433,8 @@ namespace dxvk {
           D3DPOOL                   Pool,
           IDirect3DVolumeTexture9** ppVolumeTexture,
           HANDLE*                   pSharedHandle) {
+    d3d9TraceCount(D3D9TraceOp::CreateVolumeTexture);
+    d3d9TraceEvent("CreateVolumeTexture", Width, Height, Depth, static_cast<uint32_t>(Format));
     InitReturnPtr(ppVolumeTexture);
 
     if (unlikely(ppVolumeTexture == nullptr))
@@ -474,6 +480,8 @@ namespace dxvk {
           D3DPOOL                 Pool,
           IDirect3DCubeTexture9** ppCubeTexture,
           HANDLE*                 pSharedHandle) {
+    d3d9TraceCount(D3D9TraceOp::CreateCubeTexture);
+    d3d9TraceEvent("CreateCubeTexture", EdgeLength, Levels, static_cast<uint32_t>(Format), Usage);
     InitReturnPtr(ppCubeTexture);
 
     if (unlikely(ppCubeTexture == nullptr))
@@ -518,6 +526,8 @@ namespace dxvk {
           D3DPOOL                  Pool,
           IDirect3DVertexBuffer9** ppVertexBuffer,
           HANDLE*                  pSharedHandle) {
+    d3d9TraceCount(D3D9TraceOp::CreateVertexBuffer);
+    d3d9TraceEvent("CreateVertexBuffer", Length, Usage, FVF, Pool);
     InitReturnPtr(ppVertexBuffer);
 
     if (unlikely(ppVertexBuffer == nullptr))
@@ -554,6 +564,8 @@ namespace dxvk {
           D3DPOOL                 Pool,
           IDirect3DIndexBuffer9** ppIndexBuffer,
           HANDLE*                 pSharedHandle) {
+    d3d9TraceCount(D3D9TraceOp::CreateIndexBuffer);
+    d3d9TraceEvent("CreateIndexBuffer", Length, Usage, static_cast<uint32_t>(Format), Pool);
     InitReturnPtr(ppIndexBuffer);
 
     if (unlikely(ppIndexBuffer == nullptr))
@@ -1204,6 +1216,7 @@ namespace dxvk {
           DWORD              RenderTargetIndex,
           IDirect3DSurface9* pRenderTarget) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetRenderTarget);
 
     if (unlikely(RenderTargetIndex >= caps::MaxSimultaneousRenderTargets
      || (pRenderTarget == nullptr && RenderTargetIndex == 0)))
@@ -1313,6 +1326,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetDepthStencilSurface(IDirect3DSurface9* pNewZStencil) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetDepthStencilSurface);
 
     D3D9Surface* ds = static_cast<D3D9Surface*>(pNewZStencil);
 
@@ -1589,6 +1603,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetViewport(const D3DVIEWPORT9* pViewport) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetViewport);
 
     if (unlikely(ShouldRecord()))
       return m_recorder->SetViewport(pViewport);
@@ -1771,6 +1786,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetRenderState(D3DRENDERSTATETYPE State, DWORD Value) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetRenderState);
 
     // D3D9 only allows reading for values 0 and 7-255 so we don't need to do anything but return OK
     if (unlikely(State > 255 || (State < D3DRS_ZENABLE && State != 0))) {
@@ -2195,6 +2211,7 @@ namespace dxvk {
 
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetTexture(DWORD Stage, IDirect3DBaseTexture9* pTexture) {
+    d3d9TraceCount(D3D9TraceOp::SetTexture);
     if (unlikely(InvalidSampler(Stage)))
       return D3D_OK;
 
@@ -2230,6 +2247,7 @@ namespace dxvk {
           DWORD                    Stage,
           D3DTEXTURESTAGESTATETYPE Type,
           DWORD                    Value) {
+    d3d9TraceCount(D3D9TraceOp::SetTextureStageState);
     return SetStateTextureStageState(Stage, RemapTextureStageStateType(Type), Value);
   }
 
@@ -2260,6 +2278,7 @@ namespace dxvk {
           DWORD               Sampler,
           D3DSAMPLERSTATETYPE Type,
           DWORD               Value) {
+    d3d9TraceCount(D3D9TraceOp::SetSamplerState);
     if (unlikely(InvalidSampler(Sampler)))
       return D3D_OK;
 
@@ -2367,6 +2386,7 @@ namespace dxvk {
           UINT             StartVertex,
           UINT             PrimitiveCount) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::DrawPrimitive);
 
     if (unlikely(config::FullValidation && m_state.vertexDecl == nullptr))
       return D3DERR_INVALIDCALL;
@@ -2403,6 +2423,7 @@ namespace dxvk {
           UINT             StartIndex,
           UINT             PrimitiveCount) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::DrawIndexedPrimitive);
 
     if (unlikely(config::FullValidation && m_state.vertexDecl == nullptr))
       return D3DERR_INVALIDCALL;
@@ -2439,6 +2460,7 @@ namespace dxvk {
     const void*            pVertexStreamZeroData,
           UINT             VertexStreamZeroStride) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::DrawPrimitiveUP);
 
     if (unlikely(config::FullValidation && m_state.vertexDecl == nullptr))
       return D3DERR_INVALIDCALL;
@@ -2492,6 +2514,7 @@ namespace dxvk {
     const void*            pVertexStreamZeroData,
           UINT             VertexStreamZeroStride) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::DrawIndexedPrimitiveUP);
 
     if (unlikely(config::FullValidation && m_state.vertexDecl == nullptr))
         return D3DERR_INVALIDCALL;
@@ -2684,6 +2707,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetVertexDeclaration(IDirect3DVertexDeclaration9* pDecl) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetVertexDeclaration);
 
     D3D9VertexDecl* decl = static_cast<D3D9VertexDecl*>(pDecl);
 
@@ -2766,6 +2790,7 @@ namespace dxvk {
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::CreateVertexShader(
     const DWORD*                   pFunction,
           IDirect3DVertexShader9** ppShader) {
+    d3d9TraceCount(D3D9TraceOp::CreateVertexShader);
     // CreateVertexShader does not init the
     // return ptr unlike CreatePixelShader
 
@@ -2791,6 +2816,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetVertexShader(IDirect3DVertexShader9* pShader) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetVertexShader);
 
     D3D9VertexShader* shader = static_cast<D3D9VertexShader*>(pShader);
 
@@ -2947,6 +2973,7 @@ namespace dxvk {
           UINT                    OffsetInBytes,
           UINT                    Stride) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetStreamSource);
 
     if (unlikely(StreamNumber >= caps::MaxStreams))
       return D3DERR_INVALIDCALL;
@@ -3066,6 +3093,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetIndices(IDirect3DIndexBuffer9* pIndexData) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetIndices);
 
     D3D9IndexBuffer* buffer = static_cast<D3D9IndexBuffer*>(pIndexData);
 
@@ -3099,6 +3127,7 @@ namespace dxvk {
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::CreatePixelShader(
     const DWORD*                  pFunction,
           IDirect3DPixelShader9** ppShader) {
+    d3d9TraceCount(D3D9TraceOp::CreatePixelShader);
     InitReturnPtr(ppShader);
 
     if (unlikely(ppShader == nullptr))
@@ -3123,6 +3152,7 @@ namespace dxvk {
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetPixelShader(IDirect3DPixelShader9* pShader) {
     D3D9DeviceLock lock = LockDevice();
+    d3d9TraceCount(D3D9TraceOp::SetPixelShader);
 
     D3D9PixelShader* shader = static_cast<D3D9PixelShader*>(pShader);
 
@@ -3439,6 +3469,8 @@ namespace dxvk {
           IDirect3DSurface9** ppSurface,
           HANDLE*             pSharedHandle,
           DWORD               Usage) {
+    d3d9TraceCount(D3D9TraceOp::CreateRenderTarget);
+    d3d9TraceEvent("CreateRenderTarget", Width, Height, static_cast<uint32_t>(Format), MultiSample);
     InitReturnPtr(ppSurface);
 
     if (unlikely(ppSurface == nullptr))
@@ -3529,6 +3561,8 @@ namespace dxvk {
           IDirect3DSurface9** ppSurface,
           HANDLE*             pSharedHandle,
           DWORD               Usage) {
+    d3d9TraceCount(D3D9TraceOp::CreateDepthStencilSurface);
+    d3d9TraceEvent("CreateDepthStencilSurface", Width, Height, static_cast<uint32_t>(Format), MultiSample);
     InitReturnPtr(ppSurface);
 
     if (unlikely(ppSurface == nullptr))

@@ -23,6 +23,7 @@ add_library(dxvk_d3d9 SHARED
     src/d3d9/d3d9_shader.cpp
     src/d3d9/d3d9_state.cpp
     src/d3d9/d3d9_stateblock.cpp
+    src/d3d9/d3d9_trace.cpp
     src/d3d9/d3d9_surface.cpp
     src/d3d9/d3d9_swapchain.cpp
     src/d3d9/d3d9_swvp_emu.cpp
